@@ -7,7 +7,6 @@
 // with persist: false, so the state in .wrangler/state is never touched. The
 // wasm calls edgeway_test.reset before each test, and the exit status is its own.
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import config from "./config.js";
 import { WASI } from "./wasi-shim.js";
 import { lineSplitter, parseLogLine } from "./runtime.js";
@@ -62,7 +61,7 @@ async function main() {
   const [wasmPath, ...args] = process.argv.slice(2);
   requireJspi();
   const { getPlatformProxy } = await import("wrangler");
-  const proxy = await getPlatformProxy({ configPath: join(config.appRoot, "wrangler.toml"), persist: false });
+  const proxy = await getPlatformProxy({ configPath: config.wranglerConfig, envFiles: config.envFiles, persist: false });
   try {
     process.exitCode = await runTests(wasmPath, args, proxy.env);
   } finally {

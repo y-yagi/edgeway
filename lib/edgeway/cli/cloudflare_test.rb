@@ -8,6 +8,12 @@ module Edgeway
     class CloudflareTest < Test
       RUNTIME_DIR = "tmp/edgeway"
       RUNNER = "cloudflare-test-runner.js"
+      WRANGLER_CONFIG = "wrangler.toml"
+      # Wrangler reads .dev.vars next to its config, which is in tmp/edgeway/ here,
+      # so the app's is copied there; without one it reads .env and .env.local
+      # (the latter wins), which are named to it.
+      DEV_VARS = ".dev.vars"
+      ENV_FILES = %w[.env .env.local].freeze
       MIN_NODE_MAJOR = 24
 
       # The apps whose test environment uses the d1 adapter.
@@ -41,29 +47,38 @@ module Edgeway
           'require "edgeway/service/jwt"',
           'require "edgeway/service/fetch"',
           "module Edgeway; TEST_DATABASES = #{@config.databases.keys.inspect}; end",
-          "module Edgeway; TEST_BINDINGS = #{bindings.inspect}; end"
+          "module Edgeway; TEST_BINDINGS = #{@config.database_bindings.inspect}; end"
         ]
       end
 
-      def bindings
-        { "primary" => @config.binding_name }.merge(@config.databases)
-      end
-
-      def migration_directories
-        { "primary" => "db/migrations" }.merge(@config.databases.to_h { |name, _binding| [name, "db/#{name}/migrations"] })
-      end
-
       def write_runtime
-        databases = bindings.map do |name, binding_name|
-          { "binding" => binding_name, "migrations" => File.join(@root, migration_directories.fetch(name)) }
-        end
+        directory = File.join(@root, RUNTIME_DIR)
+        config_path = File.join(directory, WRANGLER_CONFIG)
+        @platform.write_test_config(config_path, @root, @config)
         values = {
           "env" => "test", "d1Binding" => @config.binding_name, "sessions" => @config.sessions,
-          "appRoot" => @root, "databases" => databases
+          "wranglerConfig" => config_path, "envFiles" => env_files(directory), "databases" => migrated_databases
         }
-        directory = File.join(@root, RUNTIME_DIR)
         Build::JsFiles.copy(directory, Build::JsFiles.config_js(values, "test"), @platform.js_paths(tests: true))
         File.write(File.join(directory, "package.json"), %({"type": "module"}\n))
+      end
+
+      def env_files(directory)
+        copy = File.join(directory, DEV_VARS)
+        original = File.join(@root, DEV_VARS)
+        FileUtils.rm_f(copy)
+        if File.file?(original)
+          FileUtils.cp(original, copy, preserve: true)
+          return []
+        end
+
+        ENV_FILES.map { |file| File.join(@root, file) }.select { |path| File.file?(path) }
+      end
+
+      def migrated_databases
+        @config.database_bindings.map do |name, binding_name|
+          { "binding" => binding_name, "migrations" => File.join(@root, @config.migration_directories.fetch(name)) }
+        end
       end
 
       def launcher
@@ -84,8 +99,6 @@ module Edgeway
 
       def check_prerequisites
         check_node
-        raise Error, "no wrangler.toml in #{@root} (the tests run on the local D1 it describes)" unless File.exist?(File.join(@root, "wrangler.toml"))
-
         check_wrangler
         raise Error, "no WASI SDK found (install it with mise, or set WASI_SDK=/path/to/wasi-sdk)" unless Toolchain.wasi_sdk
         raise Error, "no Spinel compiler found (install it with mise, or set SPINEL=/path/to/spinel)" unless Toolchain.spinel
@@ -110,7 +123,7 @@ module Edgeway
 
       def check_migration_directories
         @config.databases.each_key do |name|
-          directory = migration_directories.fetch(name)
+          directory = @config.migration_directories.fetch(name)
           next if File.directory?(File.join(@root, directory))
 
           raise Error, "database #{name} (config/database.yml) has no #{directory} directory"

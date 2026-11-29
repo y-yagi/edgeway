@@ -70,7 +70,7 @@ module Edgeway
     end
 
     class D1Adapter < DB::Adapter
-      # binding: the name of the D1 binding in wrangler.toml.
+      # binding: the binding: of config/database.yml.
       def initialize(binding: "DB")
         @binding_name = binding
       end

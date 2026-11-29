@@ -23,11 +23,16 @@ Dir.mktmpdir do |dir|
   # pnpm everywhere, npm/npx nowhere
   puts "package.json: #{File.read(File.join(app, "package.json"))[/"packageManager"/].inspect}"
   puts "mise.toml: #{File.read(File.join(app, "mise.toml")).lines.grep(/^(node|pnpm) =/).join.gsub("\n", "; ")}"
-  puts File.read(File.join(app, "bin/deploy")).lines.last(3)
+  puts File.read(File.join(app, "bin/deploy")).lines.grep_v(/\A#|\A\s*\z/)
+  puts File.read(File.join(app, "bin/setup")).lines.grep(/edgeway|--local|database_id/)
+  puts File.read(File.join(app, ".gitignore")).lines.grep(/wrangler/)
+  puts YAML.safe_load_file(File.join(app, "config/edgeway.yml")).inspect
   npm = files.select { |f| File.read(File.join(app, f)).match?(/\bnpm\b|\bnpx\b/) }
   puts "mentions npm/npx: #{npm.inspect}"
   puts File.read(File.join(app, ".github/workflows/ci.yml")).lines.grep(/run:/)
   puts ".ruby-version: #{File.read(File.join(app, ".ruby-version")) == RUBY_VERSION + "\n"}"
   puts Edgeway::CLI::Build::PlatformConfig.load(app).name
+  Dir.chdir(app) { Edgeway::CLI::Generate.run(["platform_config"]) }
+  puts File.read(File.join(app, "wrangler.toml"))
   puts out.string.lines.last.sub(app, "APP")
 end

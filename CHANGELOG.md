@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- `name:`, `cloudflare:` and `environments:` in `config/edgeway.yml`, `database_name:` and `database_id:` in `config/database.yml`, and `id:` in `config/cache.yml` (`store: kv`):
+  what `wrangler.toml` held. `cloudflare:` is passed to it as it is (`vars`, `ratelimits`, `routes`, `assets` options, ...; `vars` values that are not strings, such as numbers, are written as strings, and `assets.directory` is an error: it is always `./public`), and `environments.<env>.cloudflare` is merged over it for that environment.
+
+### Changed
+
+- `wrangler.toml` is generated, and git-ignored, instead of written by hand. `edgeway build --env ENV` writes it from `config/`.
+
 ## v0.4.0
 
 ### Added

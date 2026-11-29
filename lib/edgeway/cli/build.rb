@@ -55,11 +55,17 @@ module Edgeway
         raise Error, "no config/routes.rb in #{@root}" unless File.exist?(File.join(@root, "config/routes.rb"))
 
         config = AppConfig.load(@root, @env)
+        write_platform_config(config)
         FileUtils.mkdir_p(File.join(@root, "build"))
         write_main(config)
         copy_js(config)
         compile
         puts "built build/app.wasm (#{@env})"
+      end
+
+      # The file the platform deploys with, from config/; returns its name.
+      def write_platform_config(config = AppConfig.load(@root, @env))
+        platform.write_deploy_config(@root, @env, config, CacheConfig.load(@root, @env))
       end
 
       private

@@ -5,7 +5,12 @@
 #
 #   store:       kv, memory or null. kv keeps entries in a Cloudflare KV
 #                namespace; memory keeps them for the one request only.
-#   binding:     the name of a [[kv_namespaces]] binding in wrangler.toml (kv).
+#   binding:     the name of the KV namespace's binding (kv).
+#   id:          the id of the KV namespace (kv, optional). A placeholder (all
+#                zeros) when not given, which is enough for `wrangler dev`.
+#                Before a deploy, create the namespace
+#                (`wrangler kv namespace create CACHE`) and put the id it
+#                prints here (not in wrangler.toml, which is generated).
 #   namespace:   a prefix for every key (optional).
 #   expires_in:  the seconds an entry lives when the call gives none (optional).
 #
@@ -13,6 +18,7 @@
 #   production:
 #     store: kv
 #     binding: CACHE
+#     id: 0123456789abcdef0123456789abcdef
 #     namespace: myapp
 #     expires_in: 3600
 development:

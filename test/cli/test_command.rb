@@ -87,6 +87,7 @@ puts "--"
 # test: adapter: d1 -> wasm on a local D1: another loader and runtime
 Dir.mktmpdir do |root|
   write(root, "config/routes.rb")
+  write(root, "config/edgeway.yml", "name: shop\ncloudflare:\n  compatibility_date: '2026-10-01'\n")
   File.write(File.join(root, "config/database.yml"), <<~YML)
     test:
       adapter: d1
@@ -101,10 +102,27 @@ Dir.mktmpdir do |root|
   test = Edgeway::CLI::CloudflareTest.new(root)
   test.write_test_app
   puts File.read(File.join(root, "tmp/test_app.rb")).lines.first(9)
-  test.send(:write_runtime)
+  env_files = lambda do
+    test.send(:write_runtime)
+    JSON.parse(File.read(File.join(root, "tmp/edgeway/config.js"))[/\{.*\}/])["envFiles"].map { |path| path.sub(root, "ROOT") }
+  end
+  puts env_files.call.inspect
+  write(root, "tmp/edgeway/.dev.vars", "STALE=1\n")
+  puts env_files.call.inspect, File.exist?(File.join(root, "tmp/edgeway/.dev.vars"))
+  write(root, ".env.production")
+  write(root, ".env.local")
+  puts env_files.call.inspect
+  write(root, ".env")
+  puts env_files.call.inspect
+  write(root, ".dev.vars", "APP_SECRET=1\nPRICE=a$b\n")
+  puts env_files.call.inspect
+  puts File.read(File.join(root, "tmp/edgeway/.dev.vars"))
+  File.delete(File.join(root, ".dev.vars"))
+  puts env_files.call.inspect, File.exist?(File.join(root, "tmp/edgeway/.dev.vars"))
   runtime = File.join(root, "tmp/edgeway")
   puts File.read(File.join(runtime, "config.js")).sub(root, "ROOT").gsub(root, "ROOT")
-  puts Dir.children(runtime).sort.grep(/cloudflare-test|package/)
+  puts Dir.children(runtime).sort.grep(/cloudflare-test|package|wrangler/)
+  puts File.read(File.join(runtime, "wrangler.toml")).gsub(root, "ROOT")
 end
 
 puts "--"

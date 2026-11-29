@@ -3,9 +3,9 @@
 module Edgeway
   module CLI
     # The JavaScript package manager of an app made by `edgeway new`: the one
-    # place that names it. The templates (bin/*, README, mise.toml,
-    # wrangler.toml) ask it for the commands, so supporting another is a
-    # change here (and a way to choose it in New).
+    # place that names it. The templates (bin/*, README, mise.toml) ask it for
+    # the commands, so supporting another is a change here (and a way to
+    # choose it in New).
     module PackageManager
       NAME = "pnpm"
 

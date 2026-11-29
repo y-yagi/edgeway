@@ -117,20 +117,6 @@ await test("resetDatabases drops, then applies each migration file in a batch", 
   ]);
 });
 
-await test("resetDatabases empties a binding once for the entries that share it", async () => {
-  const database = fakeDatabase([{ type: "table", name: "old" }]);
-  const migrations = [
-    { binding: "DB", files: [{ name: "0001.sql", statements: ["CREATE TABLE a (id INTEGER)"] }] },
-    { binding: "DB", files: [{ name: "0001.sql", statements: ["CREATE TABLE b (id INTEGER)"] }] },
-  ];
-  await resetDatabases({ DB: database }, migrations);
-  assert.deepEqual(database.calls, [
-    ["PRAGMA defer_foreign_keys = on", 'DROP TABLE IF EXISTS "old"'],
-    ["CREATE TABLE a (id INTEGER)"],
-    ["CREATE TABLE b (id INTEGER)"],
-  ]);
-});
-
 await test("resetDatabases runs nothing for a migration with only comments", async () => {
   const database = fakeDatabase([]);
   await resetDatabases({ DB: database }, [{ binding: "DB", files: [{ name: "0001.sql", statements: splitStatements("-- nothing\n") }] }]);
@@ -146,8 +132,8 @@ await test("resetDatabases names the migration that failed", async () => {
   );
 });
 
-await test("resetDatabases names a binding that wrangler.toml lacks", async () => {
-  await assert.rejects(resetDatabases({}, [{ binding: "ANALYTICS", files: [] }]), /no D1 binding ANALYTICS in wrangler.toml/);
+await test("resetDatabases names a binding the local D1 lacks", async () => {
+  await assert.rejects(resetDatabases({}, [{ binding: "ANALYTICS", files: [] }]), /no D1 binding ANALYTICS/);
 });
 
 console.log(`${count} js test database tests passed`);

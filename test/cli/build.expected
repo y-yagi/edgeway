@@ -73,7 +73,10 @@ config/database.yml: sessions in databases.analytics in development must be true
 config/database.yml: sessions in the development section must be true or false
 config/database.yml: sessions in databases.analytics in development must be true or false
 --
-config/database.yml: the development section and databases.reports share binding DB but differ in sessions
+export default {"env":"development","d1Binding":"DB","sessions":[]};
+config/database.yml: unknown bindng in the development section (one of adapter, binding, sessions, databases, database_name, database_id)
+config/database.yml: unknown adaptor in databases.reports in development (one of binding, sessions, database_name, database_id)
+config/database.yml: unknown migrations_dir in the development section (one of adapter, binding, sessions, databases, database_name, database_id)
 --
 require_relative "../app/models/we\"ird \#{x}"
 ../app/models/we"ird #{x}
@@ -110,8 +113,11 @@ config/cache.yml: development must be a Hash
 config/cache.yml must be a Hash of environments
 config/cache.yml: store in development must be one of kv, memory, null (got nil)
 config/cache.yml: store in development must be one of kv, memory, null (got "redis")
-config/cache.yml: development has store: kv but no binding: (the name of a [[kv_namespaces]] binding in wrangler.toml)
-config/cache.yml: development has store: kv but no binding: (the name of a [[kv_namespaces]] binding in wrangler.toml)
+config/cache.yml: development has store: kv but no binding: (the name of the binding to the cache)
+config/cache.yml: development has store: kv but no binding: (the name of the binding to the cache)
+config/cache.yml: id: in development must be a non-empty String
+config/cache.yml: id: in development must be a non-empty String
+config/cache.yml: id: is only for store: kv (in development)
 config/cache.yml: binding: in development must be a String
 config/cache.yml: binding: is only for store: kv (in development)
 config/cache.yml: binding: is only for store: kv (in development)
@@ -120,7 +126,7 @@ config/cache.yml: namespace in development must be valid UTF-8 without a NUL byt
 config/cache.yml: expires_in in development must be a whole number of seconds, 1 to 31536000
 config/cache.yml: expires_in in development must be a whole number of seconds, 1 to 31536000
 config/cache.yml: expires_in in development must be a whole number of seconds, 1 to 31536000
-config/cache.yml: unknown expire_in in development (one of store, binding, namespace, expires_in)
+config/cache.yml: unknown expire_in in development (one of store, binding, id, namespace, expires_in)
 --
 release=false strip=checks its arguments
 release=true strip=checks its arguments

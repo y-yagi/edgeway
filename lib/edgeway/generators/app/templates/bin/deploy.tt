@@ -1,10 +1,35 @@
 #!/usr/bin/env bash
-# Builds the app, applies pending D1 migrations to the remote database, and
-# deploys it to Cloudflare. Needs a Cloudflare login and the D1 database's id
-# in wrangler.toml (see bin/setup). Arguments go to `wrangler deploy`.
+# Builds the app for an environment (production unless --env ENV or -e ENV is given),
+# applies pending migrations to every remote database that has a migrations
+# directory, and deploys it to Cloudflare. Needs a Cloudflare login and the
+# databases' database_id in that environment's section of config/database.yml
+# (see bin/setup). Other arguments go to `wrangler deploy`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-bin/build --release
-<%= PackageManager.exec %> wrangler d1 migrations apply <%= @name %>-db --remote
-<%= PackageManager.exec %> wrangler deploy "$@"
+env=production
+deploy_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --env | -e) env="${2:-}"; shift $(($# > 1 ? 2 : 1)) ;;
+    --env=*) env="${1#--env=}"; shift ;;
+    -e?*) env="${1#-e}"; shift ;;
+    *) deploy_args+=("$1"); shift ;;
+  esac
+done
+
+if [ "$env" = development ]; then
+  echo "bin/deploy: development is the same Worker as production (its name is the same), so deploying it would replace production; use --env production" >&2
+  exit 1
+fi
+[ -n "$env" ] || { echo "bin/deploy: --env needs an environment" >&2; exit 1; }
+
+# Also writes wrangler.toml for the environment, which the commands below read.
+bin/build --release --env "$env"
+
+bindings=$(bundle exec edgeway databases --env "$env" --migrated)
+for binding in $bindings; do
+  <%= PackageManager.exec %> wrangler d1 migrations apply "$binding" --remote
+done
+
+<%= PackageManager.exec %> wrangler deploy ${deploy_args[@]+"${deploy_args[@]}"}

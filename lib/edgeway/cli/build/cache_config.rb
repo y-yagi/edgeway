@@ -11,9 +11,9 @@ module Edgeway
           "memory" => nil,
           "null" => nil
         }.freeze
-        KEYS = %w[store binding namespace expires_in].freeze
+        KEYS = %w[store binding id namespace expires_in].freeze
 
-        attr_reader :store, :binding_name, :namespace, :expires_in
+        attr_reader :store, :binding_name, :id, :namespace, :expires_in
 
         def self.load(root, env)
           path = File.join(root, "config", "cache.yml")
@@ -33,7 +33,7 @@ module Edgeway
           unknown = section.keys.map(&:to_s) - KEYS
           raise Error, "config/cache.yml: unknown #{unknown.join(", ")} in #{env} (one of #{KEYS.join(", ")})" unless unknown.empty?
 
-          new(store_name(section), binding_name: section["binding"], namespace: section["namespace"],
+          new(store_name(section), binding_name: section["binding"], id: section["id"], namespace: section["namespace"],
                                expires_in: section["expires_in"], env: env)
         end
 
@@ -41,10 +41,11 @@ module Edgeway
           section.key?("store") && section["store"].nil? ? "null" : section["store"]
         end
 
-        def initialize(store, binding_name: nil, namespace: nil, expires_in: nil, env: "development")
+        def initialize(store, binding_name: nil, id: nil, namespace: nil, expires_in: nil, env: "development")
           @env = env
           @store = checked_store(store)
           @binding_name = checked_binding(binding_name)
+          @id = checked_id(id)
           @namespace = checked_namespace(namespace)
           @expires_in = checked_expires_in(expires_in)
         end
@@ -79,13 +80,21 @@ module Edgeway
           raise Error, "config/cache.yml: binding: in #{@env} must be a String" unless binding_name.nil? || binding_name.is_a?(String)
           return binding_name unless binding_name.nil? || binding_name.empty?
 
-          raise Error, "config/cache.yml: #{@env} has store: kv but no binding: (the name of a [[kv_namespaces]] binding in wrangler.toml)"
+          raise Error, "config/cache.yml: #{@env} has store: kv but no binding: (the name of the binding to the cache)"
         end
 
         def checked_unused_binding(binding_name)
           raise Error, "config/cache.yml: binding: is only for store: kv (in #{@env})" unless binding_name.nil?
 
           nil
+        end
+
+        def checked_id(id)
+          return nil if id.nil?
+          raise Error, "config/cache.yml: id: is only for store: kv (in #{@env})" unless @store == "kv"
+          return id if id.is_a?(String) && !id.empty?
+
+          raise Error, "config/cache.yml: id: in #{@env} must be a non-empty String"
         end
 
         def checked_namespace(namespace)

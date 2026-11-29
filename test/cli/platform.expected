@@ -3,7 +3,7 @@ cloudflare
 cloudflare
 config/edgeway.yml: platform must be one of cloudflare (got "vercel")
 config/edgeway.yml: platform must be one of cloudflare (got nil)
-config/edgeway.yml: unknown target (one of platform)
+config/edgeway.yml: unknown target (one of platform, name, environments, cloudflare)
 config/edgeway.yml must be a Hash
 --
 built
@@ -22,3 +22,16 @@ edgeway test needs platform: cloudflare in config/edgeway.yml (got "fake")
 []
 ["cloudflare-test-database.js", "cloudflare-test-runner.js"]
 []
+--
+cloudflare
+config/edgeway.yml: environments must be a Hash of environments
+config/edgeway.yml: environments.production must be a Hash
+config/edgeway.yml: unknown platform in environments.production (one of name, cloudflare)
+config/edgeway.yml: unknown vars in environments.production (one of name, cloudflare)
+--
+app
+app-prod
+{"vars" => {"A" => "a", "B" => "b"}, "routes" => ["one", "two"], "observability" => {"enabled" => true}}
+{"vars" => {"A" => "a", "B" => "changed", "C" => "c"}, "routes" => ["three"], "observability" => false}
+{"vars" => {"A" => "a", "B" => "b"}, "routes" => ["one", "two"], "observability" => {"enabled" => true}}
+nil

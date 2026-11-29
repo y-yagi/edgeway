@@ -4,3 +4,4 @@
 /tmp/
 /.dev.vars
 /.env*
+/wrangler.toml

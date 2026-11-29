@@ -11,6 +11,7 @@ require_relative "cli/precheck"
 require_relative "cli/test"
 require_relative "cli/cloudflare_test"
 require_relative "cli/routes"
+require_relative "cli/databases"
 require_relative "cli/package_manager"
 require_relative "cli/generate"
 require_relative "cli/new"
@@ -22,12 +23,16 @@ module Edgeway
 
         new APP                  create a new app in APP/
         build [--env ENV] [--release]
-                                 compile the app to build/app.wasm (ENV: development);
+                                 compile the app to build/app.wasm (ENV: development), and write
+                                   the platform's deploy config from config/;
                                    --release builds for deploying (no --incremental, debug info stripped)
         test [ARGS]              regenerate tmp/test_app.rb, run test/ with spinel_test-unit
                                    (natively, or as wasm on the platform's local database, by database.yml's test:)
         generate, g KIND NAME    generate a model (NAME field:type ...), a controller (NAME action ...)
-                                   or a scaffold (NAME field:type ...)
+                                   or a scaffold (NAME field:type ...);
+                                   generate platform_config [--env ENV] writes only the deploy config
+        databases [--env ENV] [--migrated]
+                                 print the bindings of the databases that keep data, one per line
         routes                   print the routes
         version                  print the version
     TEXT
@@ -48,6 +53,7 @@ module Edgeway
       when "test" then Test.run(args)
       when "generate", "g" then Generate.run(args)
       when "routes" then Routes.run(args)
+      when "databases" then Databases.run(args)
       when "version", "-v", "--version" then puts "edgeway #{Edgeway::VERSION}"
       when nil, "help", "-h", "--help" then puts USAGE
       else

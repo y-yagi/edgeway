@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "optparse"
 require_relative "../inflector"
 require_relative "package_manager"
 
@@ -27,6 +28,7 @@ module Edgeway
         Usage: edgeway generate model NAME [field:type ...]
                edgeway generate controller NAME [action ...]
                edgeway generate scaffold NAME [field:type ...]
+               edgeway generate platform_config [--env ENV]
 
         Types: #{TYPES.keys.join(", ")} (default string)
       TEXT
@@ -37,10 +39,22 @@ module Edgeway
 
       def self.run(args)
         kind, name, *rest = args
+        return platform_config(args.drop(1)) if kind == "platform_config"
         raise Error, USAGE unless %w[model controller scaffold].include?(kind) && name && !name.start_with?("-")
 
         generator = new(Dir.pwd)
         generator.public_send(kind, name, rest)
+      end
+
+      def self.platform_config(args)
+        env = "development"
+        OptionParser.new do |parser|
+          parser.banner = "Usage: edgeway generate platform_config [--env ENV]"
+          parser.on("--env ENV", "environment (default: development)") { |name| env = name }
+        end.parse!(args)
+        raise Error, "edgeway generate platform_config takes no arguments (got #{args.join(" ")})" unless args.empty?
+
+        puts "  write   #{Build.new(Dir.pwd, env).write_platform_config}"
       end
 
       def initialize(root)
@@ -113,7 +127,7 @@ module Edgeway
       end
 
       def puts_migration_hint
-        puts "\nApply the migration locally: #{PackageManager.exec} wrangler d1 migrations apply DB_NAME --local"
+        puts "\nApply the migration locally: run bin/setup again"
       end
 
       def add_route(plural)

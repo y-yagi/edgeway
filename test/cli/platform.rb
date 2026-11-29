@@ -30,7 +30,13 @@ puts platform_name_for("- cloudflare\n")
 
 puts "--"
 class FakePlatform
+  def initialize(_settings = nil); end
+
   def name = "fake"
+
+  def settings_key = "fake"
+
+  def database_keys = []
 
   def adapters = %w[memory]
 
@@ -132,3 +138,36 @@ end
 puts cloudflare_js(false).grep(/\Afake/).inspect
 puts (cloudflare_js(true) - cloudflare_js(false)).sort.inspect
 puts cloudflare_js(false).grep(/-test/).inspect
+
+puts "--"
+puts platform_name_for("platform: cloudflare\nname: app\ncloudflare:\n  compatibility_date: '2026-10-01'\nenvironments:\n  production:\n    name: app-prod\n")
+puts platform_name_for("environments: []\n")
+puts platform_name_for("environments:\n  production: 1\n")
+puts platform_name_for("environments:\n  production:\n    platform: cloudflare\n")
+puts platform_name_for("environments:\n  production:\n    cloudflare: {}\n    vars: {}\n")
+
+puts "--"
+settings = Build::PlatformSettings.new(YAML.safe_load(<<~YML))
+  name: app
+  cloudflare:
+    vars:
+      A: a
+      B: b
+    routes: [one, two]
+    observability:
+      enabled: true
+  environments:
+    production:
+      name: app-prod
+      cloudflare:
+        vars:
+          B: changed
+          C: c
+        routes: [three]
+        observability: off
+YML
+puts settings.name("development"), settings.name("production")
+puts settings.section("cloudflare", "development").inspect
+puts settings.section("cloudflare", "production").inspect
+puts settings.section("cloudflare", "staging").inspect
+puts Build::PlatformSettings.new.name("production").inspect
