@@ -101,18 +101,22 @@ bin/build
 pnpm exec wrangler dev
 edgeway routes
 
-# bin/build --release (one unit, without --incremental, debug info stripped), remote D1 migrations,
-# then pnpm exec wrangler deploy
+# bin/build --release --env production (one unit, without --incremental, debug info stripped), remote D1 migrations,
+# then pnpm exec wrangler deploy; bin/deploy --env staging deploys another environment
 bin/deploy
 ```
 
-`edgeway` commands: `new`, `build`, `test`, `generate` (`g`), `routes`, `version` (`edgeway help` lists them).
+`edgeway` commands: `new`, `build`, `test`, `generate` (`g`), `databases`, `routes`, `version` (`edgeway help` lists them).
+
+`wrangler.toml` is not kept in the app: `edgeway build` writes it (git-ignored) from `config/` for the environment it builds,
+and `edgeway generate platform_config [--env ENV]` writes only that file (`bin/setup` runs it for `wrangler d1 migrations apply --local`).
+See [Configuration](#configuration).
 
 Before `bin/deploy`:
 
 1. Log in (`pnpm exec wrangler login`).
 2. Create the D1 database (`pnpm exec wrangler d1 create <name>-db`).
-3. Put its `database_id` in `wrangler.toml`.
+3. Put its `database_id` in `config/database.yml` (in the `production:` section).
 
 `bin/setup` prints these steps when they are missing.
 
@@ -121,7 +125,14 @@ Before `bin/deploy`:
 - An app uses [pnpm](https://pnpm.io/) for wrangler (`package.json`, `bin/setup`, `mise.toml`);
   `edgeway new` names it in one place (`Edgeway::CLI::PackageManager`).
 - `SPINEL=/path/to/spinel bin/build` uses a Spinel other than the one on `PATH`.
-- `bin/deploy` applies pending remote D1 migrations (`wrangler d1 migrations apply <name>-db --remote`) before deploying.
+- `bin/deploy [--env ENV | -e ENV] [ARGS]` builds for ENV (default `production`; `development` is refused, as it is the same Worker as production; `bin/build --release --env ENV`, which also writes that environment's `wrangler.toml`),
+  applies the pending remote D1 migrations of every database of that environment that has a migrations directory
+  (`wrangler d1 migrations apply BINDING --remote`; the bindings come from `edgeway databases --env ENV --migrated`, which says on stderr which it skips)
+  and runs `wrangler deploy ARGS`. The same ENV is used for all three, so `database_id` and the variables are the environment's own
+  (`environments:` of `config/edgeway.yml`, and a section of `config/database.yml`).
+  `wrangler dev` after a `bin/deploy` reads that `wrangler.toml` until the next `bin/build`.
+- `wrangler d1 create` and `wrangler kv namespace create` may offer to add the new resource to `wrangler.toml`; the next build overwrites it,
+  so put the id in `config/database.yml` (`database_id:`) or `config/cache.yml` (`id:`) instead.
 
 ### Generators
 
@@ -184,22 +195,61 @@ No release has all the fixes Edgeway relies on yet
 
 ```yaml
 platform: cloudflare
+name: myapp                  # the Worker's name (production), and the default database_name (myapp-db)
+cloudflare:                  # passed to wrangler.toml as it is
+  compatibility_date: "2026-10-01"
+  observability:
+    enabled: true
+environments:                # optional: merged over the above for that environment
+  production:
+    cloudflare:
+      vars:
+        CORS_ORIGINS: "https://app.example"
 ```
 
-- `cloudflare` is the only platform, and the default: without the file the platform is `cloudflare`.
-- It is one setting for the whole app, not one per environment.
+- `cloudflare` is the only platform, and the default: without the file the platform is `cloudflare`,
+  but `edgeway build` needs the file for `name:`, and stops saying it is missing.
+- `name:` is the Worker's name for production and development. Every other environment is `<name>-<env>` (`myapp-staging`), as wrangler names environments,
+  unless `environments.<env>.name` gives one. The default `database_name` follows the Worker's name (`myapp-staging-db`).
+- `platform:` is one setting for the whole app, not one per environment.
 - An unknown platform or key fails `edgeway build`.
+- `cloudflare:` is what `wrangler.toml` holds besides what Edgeway writes (below), as YAML:
+  `vars:`, `ratelimits:` (a list of tables), `routes:`, `compatibility_flags:`, anything wrangler accepts.
+  Edgeway writes `name`, `main`, `d1_databases` and `kv_namespaces` itself, and `env` is not written (one environment is at the top level), so none of them can be under `cloudflare:` (an error says where each comes from).
+  Variables (`vars:`) reach the app as strings, so a number or a boolean is written as one (`PAGE_SIZE: 20` is `"20"`). An unquoted date (`compatibility_date: 2026-10-01`) is written as a string too.
+- `environments.<env>` has `name:` and `cloudflare:`, and `edgeway build --env <env>` merges it over the top level:
+  a Hash is merged key by key (`vars` of the environment are added to the top level's, a key of the same name is replaced),
+  anything else (a list, a string) is replaced. The generated `wrangler.toml` has no `[env.*]` tables: it is the config of the one environment built.
+- The generated `wrangler.toml` is, besides `cloudflare:`: `name`, `main = "src/worker.js"`, `[assets]` (`directory = "./public"`, and the `assets:` options of `cloudflare:`),
+  a `[[d1_databases]]` for each database when the environment's adapter is `d1`, and a `[[kv_namespaces]]` when its cache is `store: kv`.
+  It starts with a `# Generated by edgeway ...` line; a `wrangler.toml` without it (a hand-written one from an older app),
+  or a `wrangler.json` or `wrangler.jsonc` (wrangler reads them first), makes `edgeway build` and `edgeway generate platform_config` fail: move its settings to `config/edgeway.yml` (`cloudflare:`),
+  `config/database.yml` (`database_name:`, `database_id:`) and `config/cache.yml` (`id:`), then delete it.
 - `edgeway build` fails when the platform does not support the database adapter or cache store the environment uses.
 - `edgeway new` writes the file.
 
-Two files configure the database, each for its own side:
+`config/database.yml` configures the database, for each environment (`edgeway build --env ENV`):
+the adapter (`d1`, or `memory`, which stores nothing), the name of the D1 binding the app uses (compiled into the wasm),
+and, for `d1`, which D1 database the binding is, which Edgeway writes to `[[d1_databases]]`:
 
-- `config/database.yml` is Edgeway's: for each environment (`edgeway build --env ENV`),
-  the adapter (`d1`, or `memory`, which stores nothing) and the name of the D1 binding the app uses. It is compiled into the wasm.
-- `wrangler.toml` is Cloudflare's: which D1 database the binding is (`database_name`, `database_id`),
-  the migrations, and the Worker. `binding` in it must match `binding` in `config/database.yml`.
+```yaml
+production:
+  adapter: d1
+  binding: DB
+  database_name: myapp-db                              # default: <name>-db
+  database_id: 0b5e1f5c-1d4e-4b0c-9c53-3f0f4b5f7d11    # from `wrangler d1 create`
+```
 
-Another database goes under `databases:` of an environment, with its own binding in `wrangler.toml`:
+- `database_name:` defaults to `<name>-db` for the primary database and `<name>-<database>` for another (`name` is the Worker's name of the environment, above).
+- A key other than `adapter`, `binding`, `sessions`, `databases`, `database_name` and `database_id` (`binding`, `sessions`, `database_name` and `database_id` in a `databases:` entry) fails `edgeway build`.
+- `database_id:` defaults to a placeholder made from the database's name (`primary` for the primary), so it is distinct per database
+  and stays the same when databases are added or reordered. That is enough for `--local`, `wrangler dev` and `edgeway test`, whose local database is kept under that id
+  (the same id is the same local database; changing it starts an empty one, so run `bin/setup` again); a deploy needs the real one, from `wrangler d1 create`.
+- A binding is one database: two databases of an environment with the same `binding:` fail the generation of `wrangler.toml`.
+  So does a `database_name:` that is another database's binding or `database_name:` (wrangler finds `d1 migrations apply X` by either, the first match).
+- `migrations_dir` is not a key: it is `db/migrations` for the primary and `db/<name>/migrations` for another.
+
+Another database goes under `databases:` of an environment, with its own binding:
 
 ```yaml
 production:
@@ -208,15 +258,16 @@ production:
   databases:
     analytics:
       binding: ANALYTICS
+      database_id: 7c0a1f20-5d1a-4a55-8d5e-2c9b6a4e0f33
 ```
 
-Its migrations are in `db/analytics/migrations` (`migrations_dir` of its `[[d1_databases]]`; apply them per database).
+Its migrations are in `db/analytics/migrations` (apply them per database; `edgeway databases --env ENV` lists the bindings).
 A name is lowercase letters, digits and `_`, and not `primary`; `binding:` is required.
 The extra databases use the environment's adapter.
 `sessions: true` next to `binding:` (in the environment for the primary, in the entry for another) turns on D1 Sessions for it (see [Read replication](#read-replication-sessions)).
 
 `database_id` is not a secret: it only names the database, and using it takes an API token of the account,
-so it is committed with `wrangler.toml` as Cloudflare's own examples do.
+so it is committed in `config/database.yml` as Cloudflare's own examples commit it.
 Secrets the app needs go in Worker secrets (`pnpm exec wrangler secret put NAME`),
 which the app reads with `Edgeway.config("NAME")`.
 
@@ -225,7 +276,7 @@ Not every Worker variable reaches the app. Only these are passed into the wasm:
 - the framework's own settings (`JWT_ISSUER`, `JWT_AUDIENCE`, `JWT_LEEWAY`, `JWT_ALGORITHMS`, `JWT_JWKS_URL`, `LOG_LEVEL`)
 - the variables whose name starts with `APP_`
 
-Name your own settings `APP_...` (`APP_PAGE_SIZE = "20"` in `[vars]`, `Edgeway.config("APP_PAGE_SIZE", "20")` in Ruby),
+Name your own settings `APP_...` (`APP_PAGE_SIZE: "20"` under `cloudflare: vars:` of `config/edgeway.yml`, `Edgeway.config("APP_PAGE_SIZE", "20")` in Ruby),
 and likewise your secrets (`wrangler secret put APP_NAME`).
 Anything else, such as a key the Worker holds for another purpose, is never visible to the app.
 `JWT_SECRET` is never passed.
@@ -580,7 +631,7 @@ Not supported yet: partials (`render partial:`), layouts other than `application
 
 ## Static assets
 
-`public/` is served by Cloudflare as Workers Static Assets (`[assets]` in `wrangler.toml`).
+`public/` is served by Cloudflare as Workers Static Assets (`[assets]` of the generated `wrangler.toml`).
 A request that matches a file is answered without starting the wasm (no CPU time for the app); the others go to the app.
 
 - The files are public: authentication in the app does not apply to them.
@@ -591,17 +642,18 @@ A request that matches a file is answered without starting the wasm (no CPU time
   (wrangler fails without the directory).
 - `edgeway test` calls the app directly, so tests do not see `public/`.
 
-For a single-page app, `not_found_handling = "single-page-application"` serves `index.html` for unknown paths.
+Edgeway writes `directory = "./public"` of `[assets]` itself (`directory:` under `assets:` is an error); the other options go under `cloudflare: assets:` of `config/edgeway.yml`.
+For a single-page app, `not_found_handling: single-page-application` serves `index.html` for unknown paths.
 With a `compatibility_date` of 2025-04-01 or later it also answers browser navigations (`Sec-Fetch-Mode: navigate`)
 with assets before the Worker runs, so the app's HTML views are hidden and a browser that opens an API URL gets `index.html`.
 List the app's paths in `run_worker_first` (patterns support `*` and `!` negation; needs wrangler 4.20.0 or later).
 It replaces that navigation detection, so every app path must be listed: one that is not gets `index.html`, even from `fetch`.
 
-```toml
-[assets]
-directory = "./public"
-not_found_handling = "single-page-application"
-run_worker_first = ["/health", "/todos", "/todos/*"]
+```yaml
+cloudflare:
+  assets:
+    not_found_handling: single-page-application
+    run_worker_first: ["/health", "/todos", "/todos/*"]
 ```
 
 ## Logging
@@ -616,11 +668,11 @@ Edgeway.logger.error("payment failed", order_id: 42)
   Field names are Strings or Symbols; values are Strings, numbers, `true`/`false`, `nil`, or Arrays/Hashes of them.
   `level` and `message` can't be fields.
 - `LOG_LEVEL` (`debug`, `info`, `warn`, `error`; default `info`) is the lowest level written. An unknown value counts as `info`.
-  Set it in `[vars]` of `wrangler.toml`.
+  Set it under `cloudflare: vars:` of `config/edgeway.yml`.
 - The runtime sends each line to `console.<level>` as an object, so every line is one Workers Logs entry at its level, with its fields indexed.
   It adds `ray` (the `cf-ray` header, when there is one). A field of the same name that the app logs wins over it.
 - Other stderr text (Spinel's runtime messages, a trap) goes out as text at error level.
-- Turn Workers Logs on with `[observability]` `enabled = true` in `wrangler.toml` (`edgeway new` writes it).
+- Turn Workers Logs on with `observability: enabled: true` under `cloudflare:` of `config/edgeway.yml` (`edgeway new` writes it).
   It records at most 256 KB of log data per request; nothing beyond that is kept.
 - `Edgeway::Application` logs the rescued errors (401, 404, 409, 429 at `info`, 503 and 500 at `error`) with a `status` field.
 - `edgeway test` with a local D1 prints a structured line as text, `[edgeway] INFO order placed order_id=42 total=12.5`.
@@ -658,7 +710,7 @@ Without a valid `Authorization: Bearer <token>`, the request is answered 401 wit
 The reason ("token expired", "unknown kid", ...) is only in the log, never the token,
 so a client learns nothing from the wording.
 
-Settings are Worker variables in `wrangler.toml`, and the secret is a Worker secret (`.dev.vars` locally):
+Settings are Worker variables (`cloudflare: vars:` of `config/edgeway.yml`), and the secret is a Worker secret (`.dev.vars` locally):
 
 | Variable | |
 |---|---|
@@ -699,7 +751,7 @@ Edgeway does it in the Worker, before the app:
 - The headers are also added to responses the Worker makes itself (the 500 of a trap),
   so the browser sees the real status.
 
-Settings are Worker variables in `wrangler.toml`:
+Settings are Worker variables (`cloudflare: vars:` of `config/edgeway.yml`):
 
 | Variable | |
 |---|---|
@@ -763,7 +815,7 @@ end
 - `expires_in(seconds, public: false, must_revalidate: false)` sets `Cache-Control: max-age=N, private` (or `public`, and `, must-revalidate`);
   `seconds` must be a non-negative Integer. `no_store` sets `Cache-Control: no-store`.
 
-Cloudflare's Workers Cache (opt-in: `[cache] enabled = true` in `wrangler.toml`, wrangler 4.69.0 or later) sits in front of the Worker.
+Cloudflare's Workers Cache (opt-in: `cache: enabled: true` under `cloudflare:` of `config/edgeway.yml`, wrangler 4.69.0 or later) sits in front of the Worker.
 Edgeway does not enable it. If you do:
 
 - A `public` response with `max-age` is served from the cache without running the app, so `before_action :authenticate!` does not run for it.
@@ -823,7 +875,8 @@ For each environment (`edgeway build --env ENV`):
 ```yaml
 production:
   store: kv
-  binding: CACHE        # a [[kv_namespaces]] binding in wrangler.toml; required for kv
+  binding: CACHE        # the KV namespace's binding; required for kv
+  id: 0123456789abcdef0123456789abcdef  # the namespace id (from `wrangler kv namespace create`); a placeholder when absent
   namespace: myapp      # optional: every key starts with "myapp:"
   expires_in: 3600      # optional: the seconds for a call that gives no expires_in:
 ```
@@ -831,15 +884,9 @@ production:
 Without the file, or a section for the environment, the store is `null`. `store: null` (also written without quotes) is the same.
 `edgeway build` writes the matching `Edgeway.cache = ...` line into `build/main.rb`, and links the KV backend only for `store: kv`.
 
-The binding is declared in `wrangler.toml` (`edgeway new` writes this commented out):
-
-```toml
-[[kv_namespaces]]
-binding = "CACHE"
-id = "<namespace id>"
-```
-
-Create the namespace with `pnpm exec wrangler kv namespace create CACHE`. `wrangler dev` simulates it locally.
+`edgeway build` declares the binding in the generated `wrangler.toml` (`[[kv_namespaces]]` with `binding` and `id`).
+Create the namespace with `pnpm exec wrangler kv namespace create CACHE` and put its id in `id:` before a deploy; `wrangler dev` simulates it locally,
+with the placeholder (all zeros) when `id:` is absent.
 A `kv` store that names a binding the Worker does not have fails every operation (logged, read as a miss).
 
 ### KV
@@ -908,16 +955,17 @@ class PostsController < ApplicationController
 end
 ```
 
-The limit and the period are set on the binding in `wrangler.toml`, where Cloudflare reads them (the period is 10 or 60 seconds only; `namespace_id`
-is a positive integer, as a string, unique in your account):
+The limit and the period are set on the binding in `ratelimits:` under `cloudflare:` of `config/edgeway.yml`, which goes to `wrangler.toml`, where Cloudflare reads them
+(the period is 10 or 60 seconds only; `namespace_id` is a positive integer, as a string, unique in your account):
 
-```toml
-[[ratelimits]]
-name = "WRITE_LIMITER"
-namespace_id = "1001"
-  [ratelimits.simple]
-  limit = 100
-  period = 60
+```yaml
+cloudflare:
+  ratelimits:
+    - name: WRITE_LIMITER
+      namespace_id: "1001"
+      simple:
+        limit: 100
+        period: 60
 ```
 
 `wrangler dev` enforces the limit locally. `edgeway new` writes this commented out. It needs wrangler 4.36.0 or later (the generated app pins a newer one).
@@ -1043,13 +1091,14 @@ the one `wrangler dev` uses, but in memory (`persist: false`): `.wrangler/state`
 - Before each test every table and view is dropped (except `sqlite_*`, `_cf_*` and `d1_migrations`) and the migrations are applied again,
   so a test cannot see another's rows and the ids start from 1.
   Foreign keys are enforced as in D1.
-- The bindings are the `binding:` of `test:` and of its `databases:`, which must exist in `wrangler.toml`.
-  Give each its own `database_id`: bindings with the same id are the same local database.
-  Databases that share a binding are one database: it is emptied once and the migrations of each are applied, the primary's first.
+- The bindings are the `binding:` of `test:` and of its `databases:`, which `edgeway test` declares in a `wrangler.toml` of its own (`tmp/edgeway/wrangler.toml`, with absolute paths; `getPlatformProxy` reads it, so the one in the app's root is not needed).
+  Each needs its own binding (a shared one fails the generation of that `wrangler.toml`); bindings with the same `database_id` are the same local database.
   Only the databases in `test:` exist in the tests (not those of other environments).
-- The Worker variables of `wrangler.toml` (`JWT_*`, `APP_*`) are the app's settings, as in production.
+- The Worker variables of `cloudflare: vars:` in `config/edgeway.yml` (`JWT_*`, `APP_*`; the top level, with `environments: test:` merged over it) are the app's settings, as in production, and so are the app's `.dev.vars`, or without it `.env` and `.env.local`.
+  Wrangler reads `.dev.vars` next to its config, which is `tmp/edgeway/wrangler.toml` here, so `edgeway test` copies the app's `.dev.vars` there (and removes a stale copy)
+  and wrangler reads it as `wrangler dev` does. Without a `.dev.vars` it passes `.env` and `.env.local` as `envFiles` (that option needs a wrangler 4 with `envFiles` in `getPlatformProxy`; 4.149.0, the one `edgeway new` pins, is the one verified).
 - Needs Node.js 24 or later (`edgeway test` passes `--experimental-wasm-jspi --experimental-wasm-exnref` to Node.js 24, which needs them),
-  wrangler in `node_modules` (`pnpm install`, or `bin/setup`), `wrangler.toml`, the WASI SDK (`WASI_SDK`) and Spinel.
+  wrangler in `node_modules` (`pnpm install`, or `bin/setup`), the WASI SDK (`WASI_SDK`) and Spinel.
   It stops with the fix when one is missing.
 - The first build of an app takes a while; later ones reuse Spinel's cached C units.
 

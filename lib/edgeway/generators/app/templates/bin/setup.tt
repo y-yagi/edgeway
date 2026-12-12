@@ -21,16 +21,21 @@ if ! command -v <%= PackageManager.name %> >/dev/null 2>&1; then
 fi
 <%= PackageManager.install %>
 
-# The local D1 database `wrangler dev` uses.
-<%= PackageManager.exec %> wrangler d1 migrations apply <%= @name %>-db --local
+# The local D1 databases `wrangler dev` uses, as config/database.yml says.
+bundle exec edgeway generate platform_config
+bindings=$(bundle exec edgeway databases --migrated)
+for binding in $bindings; do
+  <%= PackageManager.exec %> wrangler d1 migrations apply "$binding" --local
+done
 
 # Deploying needs a Cloudflare login and a D1 database; neither is required
 # for development, so only say what is missing.
 if ! <%= PackageManager.exec %> wrangler whoami 2>/dev/null | grep -qi "associated with the email"; then
   echo
   echo "To deploy, log in to Cloudflare: <%= PackageManager.exec %> wrangler login"
-  echo "Then create the database:        <%= PackageManager.exec %> wrangler d1 create <%= @name %>-db"
-  echo "and put its database_id in wrangler.toml."
+  echo "Then create each database of config/database.yml, e.g. <%= PackageManager.exec %> wrangler d1 create <%= @name %>-db"
+  echo "(<%= @name %>-<database> for those under databases:), and put each database_id in the"
+  echo "production section of config/database.yml."
 fi
 
 echo

@@ -1,0 +1,56 @@
+# The database of each environment (edgeway build --env ENV), compiled into
+# the wasm. adapter: d1 uses the D1 binding named by binding: (wrangler.toml,
+# which edgeway generates from this file, binds it to the database); memory is
+# a database that stores nothing (as the test: adapter it means native tests
+# on SQLite instead; see the README's "Testing an app").
+#
+# A D1 database is known to Cloudflare by database_name: and database_id:
+# (both optional):
+#   database_name: defaults to <%= @name %>-db (<%= @name %>-<database> for a database
+#                  under databases:), where <%= @name %> is the environment's Worker
+#                  name (see config/edgeway.yml: <%= @name %> for production and
+#                  development, <%= @name %>-staging for staging).
+#   database_id:   a placeholder (made from the database's name) when not
+#                  given. The local database (`<%= PackageManager.exec %> wrangler dev`, --local,
+#                  `edgeway test`) is kept under that id, so changing it starts a
+#                  new, empty one. Before a deploy, create each database
+#                  (`<%= PackageManager.exec %> wrangler d1 create <%= @name %>-db`) and put the id it prints
+#                  here, in the section of the environment that is deployed
+#                  (not in wrangler.toml, which is generated).
+# The migrations are in db/migrations (db/<name>/migrations for the databases
+# under databases:).
+#
+# `edgeway test` runs the tests on a local D1 (in memory, like `wrangler dev`)
+# with adapter: d1, each test starting from the migrations (db/migrations and
+# db/<name>/migrations).
+#
+# Another database goes under databases:, which a model picks with
+# `self.database = :analytics` (see the README's "Multiple databases").
+# It has its own binding, migrations (db/<name>/migrations) and test database.
+# Give it its own binding (a binding is one database) and database_id.
+#   production:
+#     adapter: d1
+#     binding: DB
+#     database_id: 0b5e1f5c-1d4e-4b0c-9c53-3f0f4b5f7d11
+#     databases:
+#       analytics:
+#         binding: ANALYTICS
+#         database_id: 7c0a1f20-5d1a-4a55-8d5e-2c9b6a4e0f33
+#
+# For a database with read replication, `sessions: true` next to its binding
+# (see the README's "Read replication (Sessions)").
+#   production:
+#     adapter: d1
+#     binding: DB
+#     sessions: true
+development:
+  adapter: d1
+  binding: DB
+
+production:
+  adapter: d1
+  binding: DB
+
+test:
+  adapter: d1
+  binding: DB

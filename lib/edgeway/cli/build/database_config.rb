@@ -5,9 +5,20 @@ module Edgeway
     class Build
       class DatabaseConfig
         DATABASE_NAME = /\A[a-z_][a-z0-9_]*\z/
+        SECTION_KEYS = %w[adapter binding sessions databases].freeze
+        ENTRY_KEYS = %w[binding sessions].freeze
 
-        def initialize(root)
+        # extra_keys: what the platform accepts besides these in a database's entry.
+        def initialize(root, extra_keys: [])
           @root = root
+          @extra_keys = extra_keys
+        end
+
+        def check_keys(section, env)
+          check_known(section, SECTION_KEYS + @extra_keys, "the #{env} section")
+          databases_in(section, env).each_key do |name|
+            check_known(section["databases"].fetch(name), ENTRY_KEYS + @extra_keys, "databases.#{name} in #{env}")
+          end
         end
 
         def section(env)
@@ -25,21 +36,23 @@ module Edgeway
           entries = section["databases"] || {}
           raise Error, "config/database.yml: databases in #{env} must be a Hash" unless entries.is_a?(Hash)
 
-          entries.to_h do |name, entry|
-            name = name.to_s
-            [name, database_binding(name, entry, env)]
-          end
+          entries.to_h { |name, entry| [name, database_binding(name, entry, env)] }
+        end
+
+        def entries_in(section, env)
+          others = databases_in(section, env).keys.to_h { |name| [name, section["databases"].fetch(name)] }
+          { "primary" => section }.merge(others)
         end
 
         def primary_binding(section) = (section["binding"] || "DB").to_s
 
         def session_bindings(section, env)
-          flags = {}
-          record_sessions(flags, "the #{env} section", primary_binding(section), section, "the #{env} section")
+          bindings = []
+          bindings << primary_binding(section) if sessions?(section, "the #{env} section")
           (section["databases"] || {}).each do |name, entry|
-            record_sessions(flags, "databases.#{name}", entry["binding"].to_s, entry, "databases.#{name} in #{env}")
+            bindings << entry["binding"].to_s if sessions?(entry, "databases.#{name} in #{env}")
           end
-          flags.select { |_binding, (_label, enabled)| enabled }.keys
+          bindings.uniq
         end
 
         def names
@@ -63,14 +76,9 @@ module Edgeway
           YAML.safe_load_file(path) || {}
         end
 
-        def record_sessions(flags, label, binding_name, entry, where)
-          enabled = sessions?(entry, where)
-          known_label, known = flags[binding_name]
-          if known_label && known != enabled
-            raise Error, "config/database.yml: #{known_label} and #{label} share binding #{binding_name} but differ in sessions"
-          end
-
-          flags[binding_name] = [label, enabled]
+        def check_known(entry, keys, where)
+          unknown = entry.keys.map(&:to_s) - keys
+          raise Error, "config/database.yml: unknown #{unknown.join(", ")} in #{where} (one of #{keys.join(", ")})" unless unknown.empty?
         end
 
         def sessions?(entry, where)
@@ -81,7 +89,7 @@ module Edgeway
         end
 
         def database_binding(name, entry, env)
-          unless name.match?(DATABASE_NAME) && name != "primary"
+          unless name.is_a?(String) && name.match?(DATABASE_NAME) && name != "primary"
             raise Error, "config/database.yml: bad database name #{name.inspect} in #{env} (lowercase letters, digits and _, and not primary)"
           end
 

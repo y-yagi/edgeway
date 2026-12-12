@@ -1,0 +1,61 @@
+name = "app"
+count = 3
+ratio = 0.5
+big = 1.0e+20
+on = true
+off = false
+list = [1, 2]
+words = ["a", "b"]
+nested_list = [[1, 2], ["x"]]
+empty = []
+--
+text = "a \"quoted\" back\\slash\ttab\nnewline \u0001 é 日本"
+"odd key" = 1
+"dotted.key" = 2
+bare-key_1 = 3
+"" = 4
+--
+first = "scalar before the table"
+
+[late]
+enabled = true
+after = "x"
+
+[late.deep]
+level = 2
+flag = false
+--
+[[ratelimits]]
+name = "A"
+tag = "x"
+
+[ratelimits.simple]
+limit = 100
+period = 60
+
+[[ratelimits]]
+name = "B"
+
+[ratelimits.simple]
+limit = 5
+period = 10
+
+[vars]
+KEY = "value"
+--
+mixed = [{ a = 1 }, 2]
+inline = [[{ b = "c" }]]
+
+[empty_table]
+[env]
+
+[env."a.b"]
+c = 1
+--
+key: nil cannot be written as TOML
+list: nil cannot be written as TOML
+table.key: nil cannot be written as TOML
+symbol: :value cannot be written as TOML
+float = inf
+float = -inf
+float = nan

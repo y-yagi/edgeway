@@ -96,16 +96,11 @@ async function migrate(database, files) {
   }
 }
 
-// migrations: loadMigrations' answer. Entries that share a binding are one
-// database: it is emptied once, then every entry's files are applied in order.
+// migrations: loadMigrations' answer, one entry per database (each has its own binding).
 export async function resetDatabases(env, migrations) {
-  const filesByBinding = new Map();
   for (const { binding, files } of migrations) {
-    filesByBinding.set(binding, [...(filesByBinding.get(binding) ?? []), ...files]);
-  }
-  for (const [binding, files] of filesByBinding) {
     const database = env[binding];
-    if (!database) throw new Error(`no D1 binding ${binding} in wrangler.toml`);
+    if (!database) throw new Error(`no D1 binding ${binding} (the binding: of config/database.yml)`);
     await dropEverything(database);
     await migrate(database, files);
   }

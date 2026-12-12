@@ -10,10 +10,12 @@ mise install                                  # Spinel and the WASI SDK (mise.to
 bundle install
 <%= PackageManager.install %>
 bundle exec edgeway build                     # build/app.wasm (or bin/build); --incremental, for development
-<%= PackageManager.exec %> wrangler d1 migrations apply <%= @name %>-db --local
+<%= PackageManager.exec %> wrangler d1 migrations apply DB --local       # a database's binding (config/database.yml)
 <%= PackageManager.exec %> wrangler dev                              # http://localhost:8787/health
 bundle exec edgeway routes
 ```
+
+`wrangler.toml` is generated (git-ignored) from `config/edgeway.yml` (`cloudflare:` is passed to it as it is), `config/database.yml` (`database_name:`, `database_id:`) and `config/cache.yml` (`id:`) by `edgeway build` and `edgeway generate platform_config`; edit those, not the file (when `wrangler d1 create` offers to write the database into `wrangler.toml`, say no: the next build overwrites it, so put the `database_id` in `config/database.yml`). `bin/deploy [--env ENV] [wrangler deploy args]` builds for the environment (production by default), applies the migrations of every database that has a migrations directory and runs `wrangler deploy`; the databases' `database_id` must be in `config/database.yml` first.
 
 `bin/deploy` builds with `--release`: one unit, without Spinel's `--incremental` (cached C units, no inlining across units), for deploying. It also strips the debug info from `build/app.wasm` with the WASI SDK's `llvm-strip`; function names stay, so stack traces are readable.
 

@@ -125,13 +125,19 @@ puts "--"
 end
 
 puts "--"
-yml = "development:\n  adapter: d1\n  binding: DB\n  sessions: true\n  databases:\n    reports:\n      binding: DB\n"
-Dir.mktmpdir do |root|
-  write(root, "config/routes.rb")
-  begin
-    config_js_for(root, "development", yml)
-  rescue Edgeway::CLI::Error => e
-    puts e.message
+[
+  "development:\n  adapter: d1\n  binding: DB\n  database_name: app\n  database_id: abc\n",
+  "development:\n  adapter: d1\n  bindng: DB\n",
+  "development:\n  adapter: d1\n  databases:\n    reports:\n      binding: R\n      database_id: abc\n      adaptor: d1\n",
+  "development:\n  adapter: memory\n  migrations_dir: x\n"
+].each do |database_yml|
+  Dir.mktmpdir do |root|
+    write(root, "config/routes.rb")
+    begin
+      puts config_js_for(root, "development", database_yml)
+    rescue Edgeway::CLI::Error => e
+      puts e.message
+    end
   end
 end
 
@@ -239,6 +245,9 @@ puts "--"
   "development:\n  store: redis",
   "development:\n  store: kv",
   "development:\n  store: kv\n  binding: ''",
+  "development:\n  store: kv\n  binding: CACHE\n  id: 5",
+  "development:\n  store: kv\n  binding: CACHE\n  id: ''",
+  "development:\n  store: memory\n  id: abc",
   "development:\n  store: kv\n  binding: 5",
   "development:\n  store: memory\n  binding: CACHE",
   "development:\n  store: \"null\"\n  binding: CACHE",
@@ -272,6 +281,7 @@ def build_with_fake_toolchain(release:, strip_body:)
     root = File.join(dir, "app")
     write(root, "config/routes.rb")
     write(root, "config/database.yml", "development:\n  adapter: memory\n")
+    write(root, "config/edgeway.yml", "name: app\n")
     fake_executable(File.join(dir, "spinel"), "touch build/app.wasm")
     fake_executable(File.join(dir, "sdk/bin/llvm-strip"), strip_body) if strip_body
     FileUtils.mkdir_p(File.join(dir, "sdk"))
