@@ -41,7 +41,8 @@ jobs:
           ruby-version: '4.0'
           bundler-cache: true
       # Spinel from mise.toml (the mise-spinel plugin). The WASI SDK is
-      # skipped: the tests are native builds, and nothing here builds wasm.
+      # skipped: the tests of this job are native builds that build no wasm
+      # (the wasm-build job does).
       # (MISE_DISABLE_TOOLS above: leaving it out of install_args isn't enough.)
       - name: Install Spinel
         uses: jdx/mise-action@v5.2.0
@@ -54,3 +55,35 @@ jobs:
       # (preinstalled on the runners).
       - name: Run the tests
         run: bundle exec rake test
+
+  # An app must build to wasm; `rake test` never does that.
+  wasm-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Fail the install, before its cache is saved, when mise-spinel can't build
+    # the wasm32-wasi runtime; by default it only skips it.
+    env:
+      SPINEL_WASM_RT: "1"
+
+    steps:
+      - uses: actions/checkout@v6.1.0
+        with:
+          persist-credentials: false
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1.338.0
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - name: Install the WASI SDK and Spinel
+        uses: jdx/mise-action@v5.2.0
+        with:
+          install_args: github:WebAssembly/wasi-sdk spinel
+          # The cache key does not include MISE_DISABLE_TOOLS (only install_args
+          # tells the jobs apart): the prefix makes sure this job never gets a
+          # Spinel built without the wasm32-wasi runtime.
+          cache_key_prefix: mise-v1-wasm
+      - name: Show Spinel
+        run: |
+          spinel --version
+      - name: Build an app
+        run: mise exec -- bundle exec rake test:build

@@ -25,6 +25,12 @@ require_relative "lib/edgeway/cli/toolchain"
 #   rake test:cli              the edgeway command: test/cli/*.rb (under CRuby;
 #                              test_command.rb also runs edgeway test with Spinel)
 #   rake test:js               test/js/*_test.mjs with plain node (skipped without node)
+#   rake test:build            edgeway new, then edgeway build --release of that
+#                              app with every Cloudflare service's C, to
+#                              build/app.wasm; needs Spinel and the WASI SDK. Not
+#                              part of rake test. --release because the default
+#                              --incremental build can succeed on C that fails
+#                              to compile as one unit
 #   rake test:update           rewrite test/cli/*.expected from CRuby's output
 #   rake bench                 build benchmark/request.rb with Spinel (native, no
 #                              --incremental) into tmp/bench/request and run it;
@@ -116,7 +122,52 @@ def check_spinel_tests(spinel, tests)
   results
 end
 
+BUILD_APP = "tmp/build_app"
+BUILD_APP_CACHE_CONFIG = <<~YAML
+  development:
+    store: kv
+    binding: CACHE
+YAML
+
+def build_test_spinel
+  Edgeway::CLI::Toolchain.spinel || abort("rake test:build needs a Spinel compiler (set SPINEL=...)")
+end
+
+def require_wasi_sdk
+  Edgeway::CLI::Toolchain.wasi_sdk || abort("rake test:build needs the WASI SDK (set WASI_SDK=...)")
+end
+
+def run_edgeway(*arguments, env: {}, directory: ".")
+  sh env, RbConfig.ruby, "-I", File.expand_path("lib"), File.expand_path("exe/edgeway"), *arguments, chdir: directory
+end
+
+def create_build_app
+  FileUtils.rm_rf(BUILD_APP)
+  FileUtils.mkdir_p("tmp")
+  run_edgeway("new", BUILD_APP)
+  # The app's mise.toml is untrusted, so mise shims (ruby, spinel) would refuse
+  # to run there; without it they use the repository's mise.toml above it.
+  FileUtils.rm(File.join(BUILD_APP, "mise.toml"))
+  File.write(File.join(BUILD_APP, "config/cache.yml"), BUILD_APP_CACHE_CONFIG)
+end
+
+def check_built_wasm
+  wasm = File.join(BUILD_APP, "build/app.wasm")
+  abort "#{wasm} was not built" unless File.file?(wasm)
+
+  puts "ok   build --release (#{File.size(wasm)} bytes of wasm)"
+end
+
 namespace :test do
+  desc "Build a new app with edgeway build --release (needs Spinel and the WASI SDK)"
+  task :build do
+    spinel = build_test_spinel
+    require_wasi_sdk
+    create_build_app
+    run_edgeway("build", "--release", env: { "SPINEL" => spinel }, directory: BUILD_APP)
+    check_built_wasm
+  end
+
   desc "Run test/*_test.rb under CRuby"
   task :cruby do
     abort "CRuby leg failed" unless run_unit_tests("--ruby")
