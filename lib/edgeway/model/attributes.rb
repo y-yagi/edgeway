@@ -155,7 +155,7 @@ module Edgeway
 
     def self.database_value(value, type = nil)
       return connection.quote_boolean(value) if value == true || value == false
-      return value.getutc.iso8601(3) if value.is_a?(Time)
+      return TimeFormat.iso8601(value) if value.is_a?(Time)
       return blob(value) if type == :binary && value.is_a?(String)
       value
     end
@@ -164,7 +164,7 @@ module Edgeway
       name.gsub(/([a-z\d])([A-Z])/, '\1_\2').downcase
     end
 
-    def self.now = @frozen_time || Time.now.utc.iso8601(3)
+    def self.now = @frozen_time || TimeFormat.iso8601(Time.now)
 
     def self.freeze_time(text)
       @frozen_time = text

@@ -10,6 +10,7 @@
 
 ### Changed
 
+- `edgeway` no longer requires `time`, which with the current Spinel put the whole date library into every app's wasm (5.5 MB of 9.5 MB in a small app). An app that uses `Time.parse`, `Time.iso8601`, `Time#httpdate`, ... must `require "time"` itself, and one that uses `Date` or `DateTime` must `require "date"`: without it the build succeeds and the use raises `NameError` at run time.
 - `wrangler.toml` is generated, and git-ignored, instead of written by hand. `edgeway build --env ENV` writes it from `config/`.
 
 ## v0.4.0

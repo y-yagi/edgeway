@@ -31,7 +31,7 @@ module Edgeway
         etag_value = etag.nil? ? nil : Caching.etag_for(etag)
         modified_time = Caching.time_for(last_modified)
         @headers["ETag"] = etag_value unless etag_value.nil?
-        @headers["Last-Modified"] = modified_time.httpdate unless modified_time.nil?
+        @headers["Last-Modified"] = TimeFormat.http_date(modified_time) unless modified_time.nil?
         set_default_cache_control(public)
         return false unless cacheable_request? && request_fresh?(etag_value, modified_time)
         remove_representation_headers
@@ -81,11 +81,9 @@ module Edgeway
         return nil if value.nil?
         return value.getutc if value.is_a?(Time)
         raise ArgumentError, "last_modified must be a Time or an ISO 8601 String" unless value.is_a?(String)
-        begin
-          Time.iso8601(value).utc
-        rescue ArgumentError
-          raise ArgumentError, "last_modified is not an ISO 8601 String: #{value.inspect}"
-        end
+        time = TimeFormat.parse_iso8601(value)
+        raise ArgumentError, "last_modified is not an ISO 8601 String: #{value.inspect}" if time.nil?
+        time
       end
 
       # The validators match the ones the client sent (RFC 9110 13.1.2,
@@ -94,7 +92,7 @@ module Edgeway
       def self.fresh?(none_match, modified_since, etag, last_modified)
         return etag_listed?(none_match, etag) unless none_match.empty?
         return false if modified_since.empty? || last_modified.nil?
-        since = parse_http_date(modified_since)
+        since = TimeFormat.parse_http_date(modified_since)
         !since.nil? && last_modified.to_i <= since.to_i
       end
 
@@ -103,12 +101,6 @@ module Edgeway
         candidates = header.split(",").map { |candidate| candidate.strip }
         return true if candidates.include?("*")
         candidates.any? { |candidate| candidate.delete_prefix("W/") == etag.delete_prefix("W/") }
-      end
-
-      def self.parse_http_date(text)
-        Time.httpdate(text).utc
-      rescue ArgumentError
-        nil
       end
 
       private
