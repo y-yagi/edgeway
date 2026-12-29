@@ -39,6 +39,8 @@ class HttpClientTest < SpinelTest::Unit::TestCase
 
   ITEMS_URL = "https://api.example/items"
   INVALID_TIMEOUT_MESSAGE = "timeout must be 0.001 to 300 seconds"
+  INVALID_MAX_BYTES_MESSAGE = "max_bytes must be an Integer from 1 to 8388608"
+  LARGE_URL = "https://api.example/large"
 
   def setup
     @original_client = Edgeway::HTTP.client
@@ -66,7 +68,7 @@ class HttpClientTest < SpinelTest::Unit::TestCase
     @transport.stub_error(:get, "https://api.example/slow", "request timed out", true)
   end
 
-  def timeout_message_from
+  def argument_message_from
     yield
     "accepted"
   rescue ArgumentError => error
@@ -160,27 +162,88 @@ class HttpClientTest < SpinelTest::Unit::TestCase
   end
 
   def test_zero_timeout_is_rejected
-    assert_equal INVALID_TIMEOUT_MESSAGE, timeout_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: 0) }
+    assert_equal INVALID_TIMEOUT_MESSAGE, argument_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: 0) }
     assert_equal [], @transport.requests
   end
 
   def test_negative_timeout_is_rejected
-    assert_equal INVALID_TIMEOUT_MESSAGE, timeout_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: -1) }
+    assert_equal INVALID_TIMEOUT_MESSAGE, argument_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: -1) }
     assert_equal [], @transport.requests
   end
 
   def test_timeout_below_a_millisecond_is_rejected
-    assert_equal INVALID_TIMEOUT_MESSAGE, timeout_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: 0.0004) }
+    assert_equal INVALID_TIMEOUT_MESSAGE, argument_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: 0.0004) }
     assert_equal [], @transport.requests
   end
 
   def test_timeout_above_300_seconds_is_rejected
-    assert_equal INVALID_TIMEOUT_MESSAGE, timeout_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: 301) }
+    assert_equal INVALID_TIMEOUT_MESSAGE, argument_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: 301) }
     assert_equal [], @transport.requests
   end
 
   def test_a_huge_timeout_is_rejected
-    assert_equal INVALID_TIMEOUT_MESSAGE, timeout_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: 5_000_000) }
+    assert_equal INVALID_TIMEOUT_MESSAGE, argument_message_from { Edgeway::HTTP.delete(ITEMS_URL, timeout: 5_000_000) }
+    assert_equal [], @transport.requests
+  end
+
+  def stub_large_body(bytesize)
+    @transport.stub(:get, LARGE_URL, 200, "a" * bytesize, {})
+  end
+
+  def test_the_default_max_bytes_is_sent
+    Edgeway::HTTP.get(ITEMS_URL)
+    assert_equal 1048576, @transport.requests[0]["max_bytes"]
+  end
+
+  def test_every_verb_sends_its_max_bytes
+    @transport.stub(:delete, ITEMS_URL, 204, "", {})
+    @transport.stub(:put, ITEMS_URL, 200, "", {})
+    @transport.stub(:patch, ITEMS_URL, 200, "", {})
+    Edgeway::HTTP.get(ITEMS_URL, max_bytes: 100)
+    Edgeway::HTTP.delete(ITEMS_URL, max_bytes: 200)
+    Edgeway::HTTP.post(ITEMS_URL, max_bytes: 300)
+    Edgeway::HTTP.put(ITEMS_URL, max_bytes: 400)
+    Edgeway::HTTP.patch(ITEMS_URL, max_bytes: 8388608)
+    assert_equal [100, 200, 300, 400, 8388608], @transport.requests.map { |sent| sent["max_bytes"] }
+  end
+
+  def test_a_body_of_the_default_limit_passes
+    stub_large_body(1048576)
+    assert_equal 1048576, Edgeway::HTTP.get(LARGE_URL).body.bytesize
+  end
+
+  def test_a_body_over_the_default_limit_is_refused
+    stub_large_body(1048577)
+    error = assert_raise(Edgeway::HTTP::Error) { Edgeway::HTTP.get(LARGE_URL) }
+    assert_equal "response is too large", error.message
+  end
+
+  def test_a_custom_limit_allows_a_body_over_the_default
+    stub_large_body(1048577)
+    assert_equal 200, Edgeway::HTTP.get(LARGE_URL, max_bytes: 2097152).status
+  end
+
+  def test_the_limit_counts_bytes_not_characters
+    assert_equal 200, Edgeway::HTTP.get("https://api.example/text", max_bytes: 12).status
+    assert_raise(Edgeway::HTTP::Error) { Edgeway::HTTP.get("https://api.example/text", max_bytes: 11) }
+    assert_equal 2, @transport.requests.length
+  end
+
+  def test_a_stubbed_error_ignores_max_bytes
+    error = assert_raise(Edgeway::HTTP::Error) { Edgeway::HTTP.get("https://api.example/down", max_bytes: 1) }
+    assert_equal "connection refused", error.message
+  end
+
+  def test_max_bytes_out_of_range_is_rejected
+    assert_equal INVALID_MAX_BYTES_MESSAGE, argument_message_from { Edgeway::HTTP.get(ITEMS_URL, max_bytes: 0) }
+    assert_equal INVALID_MAX_BYTES_MESSAGE, argument_message_from { Edgeway::HTTP.get(ITEMS_URL, max_bytes: -1) }
+    assert_equal INVALID_MAX_BYTES_MESSAGE, argument_message_from { Edgeway::HTTP.get(ITEMS_URL, max_bytes: 8388609) }
+    assert_equal [], @transport.requests
+  end
+
+  def test_max_bytes_that_is_not_an_integer_is_rejected
+    assert_equal INVALID_MAX_BYTES_MESSAGE, argument_message_from { Edgeway::HTTP.get(ITEMS_URL, max_bytes: 10.0) }
+    assert_equal INVALID_MAX_BYTES_MESSAGE, argument_message_from { Edgeway::HTTP.get(ITEMS_URL, max_bytes: nil) }
     assert_equal [], @transport.requests
   end
 
