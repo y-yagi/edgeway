@@ -4,6 +4,7 @@
 
 ### Added
 
+- `max_bytes:` for `Edgeway::HTTP` requests: the largest response body accepted, 1 MB by default as before and at most 8 MB. `stub_http` applies it too, so a stubbed body over the limit raises `Edgeway::HTTP::Error`.
 - `name:`, `cloudflare:` and `environments:` in `config/edgeway.yml`, `database_name:` and `database_id:` in `config/database.yml`, and `id:` in `config/cache.yml` (`store: kv`):
   what `wrangler.toml` held. `cloudflare:` is passed to it as it is (`vars`, `ratelimits`, `routes`, `assets` options, ...; `vars` values that are not strings, such as numbers, are written as strings, and `assets.directory` is an error: it is always `./public`), and `environments.<env>.cloudflare` is merged over it for that environment.
 

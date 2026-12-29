@@ -77,13 +77,13 @@ function failure(error) {
   return { error: String(error?.message ?? error) };
 }
 
-export async function performRequest(spec, { fetch = globalThis.fetch, maxBytes = DEFAULT_MAX_BYTES } = {}) {
+export async function performRequest(spec, { fetch = globalThis.fetch } = {}) {
   if (!urlAllowed(spec.url)) return { error: "url must be https (http only for localhost)" };
   try {
     const init = { method: spec.method, headers: spec.headers };
     if (spec.body) init.body = spec.body;
     const response = await fetchWithTimeout(spec.url, init, spec.timeout_ms, fetch);
-    const bytes = await readCapped(response, maxBytes);
+    const bytes = await readCapped(response, spec.max_bytes ?? DEFAULT_MAX_BYTES);
     return { status: response.status, headers: Object.fromEntries(response.headers), body_base64: base64Of(bytes) };
   } catch (error) {
     return failure(error);
@@ -94,18 +94,19 @@ export async function performRequest(spec, { fetch = globalThis.fetch, maxBytes 
 //   request(json) -> {"status": n, "headers": {"lower-case-name": "value"}, "body_base64": "..."}
 //                  | {"error": "message"}
 //                  | {"error": "message", "timeout": true}
-// json is {"method", "url", "headers", "body", "timeout_ms"}. A redirect is not
+// json is {"method", "url", "headers", "body", "timeout_ms", "max_bytes"}; a response
+// body over max_bytes (DEFAULT_MAX_BYTES when absent) is an error. A redirect is not
 // followed: its response (with the location header) is the answer. A call answers the
 // byte length of the result and take() copies it out; request is wrapped in
 // WebAssembly.Suspending.
-export function fetchImports(getInstance, { fetch = globalThis.fetch, maxBytes = DEFAULT_MAX_BYTES } = {}) {
+export function fetchImports(getInstance, { fetch = globalThis.fetch } = {}) {
   const { readBytes, setResult, take } = jspiHelpers(getInstance);
 
   return {
     edgeway_fetch: {
       request: new WebAssembly.Suspending(async (specPointer) => {
         const spec = parseRequest(readBytes(specPointer));
-        return setResult(spec ? await performRequest(spec, { fetch, maxBytes }) : { error: INVALID_REQUEST });
+        return setResult(spec ? await performRequest(spec, { fetch }) : { error: INVALID_REQUEST });
       }),
       take,
     },

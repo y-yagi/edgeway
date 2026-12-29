@@ -134,11 +134,11 @@ await test("a network failure is an error without the timeout flag", async () =>
 await test("a body over the limit is refused, with or without Content-Length", async () => {
   const limit = 10_000;
   const big = new Uint8Array(limit + 1000);
-  const refused = async (response) => (await performRequest(spec(), { fetch: answering(response), maxBytes: limit })).error;
+  const refused = async (response) => (await performRequest(spec({ max_bytes: limit }), { fetch: answering(response) })).error;
   assert.match(await refused(() => new Response(big, { headers: { "content-length": String(big.length) } })), /too large/);
   assert.match(await refused(() => streamed(big, { "content-length": "10" })), /too large/);
   assert.match(await refused(() => streamed(big)), /too large/);
-  const fine = await performRequest(spec(), { fetch: answering(() => streamed(new Uint8Array(limit))), maxBytes: limit });
+  const fine = await performRequest(spec({ max_bytes: limit }), { fetch: answering(() => streamed(new Uint8Array(limit))) });
   assert.equal(fine.status, 200);
 });
 
@@ -148,6 +148,14 @@ await test("the default limit is 1 MB", async () => {
   assert.match((await performRequest(spec(), { fetch: answering(() => streamed(big)) })).error, /too large/);
   const fine = await performRequest(spec(), { fetch: answering(() => streamed(new Uint8Array(DEFAULT_MAX_BYTES))) });
   assert.equal(fine.status, 200);
+});
+
+await test("the request's max_bytes raises the limit above the default", async () => {
+  const limit = DEFAULT_MAX_BYTES * 2;
+  const fine = await performRequest(spec({ max_bytes: limit }), { fetch: answering(() => streamed(new Uint8Array(limit))) });
+  assert.equal(fine.status, 200);
+  const big = new Uint8Array(limit + 1);
+  assert.match((await performRequest(spec({ max_bytes: limit }), { fetch: answering(() => streamed(big)) })).error, /too large/);
 });
 
 console.log(`${count} js fetch tests`);

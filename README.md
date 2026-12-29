@@ -938,7 +938,12 @@ response.json       # the body parsed
 - Redirects are not followed: a 3xx comes back as it is, with its `location` header.
 - Of repeated response headers only the last `Set-Cookie` is kept; other repeated headers are joined with ", ".
 - The URL must be `https` (`http` only for `localhost`, `127.0.0.1`, `[::1]`); any other is an error.
-- The response body is at most 1 MB; a larger one is an error. A binary body keeps its bytes but is labelled UTF-8 (`body.b` has the bytes).
+- The response body is at most 1 MB by default; a larger one is an error. `max_bytes:` changes the limit for one request
+  (an Integer from 1 to 8388608, 8 MB; otherwise `ArgumentError`): `Edgeway::HTTP.get(url, max_bytes: 4 * 1024 * 1024)`.
+- A large body costs memory and CPU time, since it is copied and decoded several times on its way to the app. A request that reads 8 MB grows the app's
+  memory from about 21 MB to 73 MB, before the app does anything with the body, and an isolate's 128 MB is shared by the requests it runs at the same time.
+  Even a small body can take more than the 10 ms of CPU time a request has on the Free plan, and one of several MB takes hundreds of milliseconds. Raise the limit only where it is needed.
+- A binary body keeps its bytes but is labelled UTF-8 (`body.b` has the bytes).
 - `Edgeway::HTTP::Error` is raised for a network failure, a refused URL and a response that is too large;
   `Edgeway::HTTP::Timeout` (a subclass) when the timeout passes. Unrescued they are a 500, with the message only in the log.
 - A Worker can make 50 subrequests per invocation on the Free plan and 10,000 by default on Paid,
@@ -1068,7 +1073,7 @@ Outgoing HTTP (see [Outbound HTTP](#outbound-http)) never reaches the network in
 stub_http(:get, "https://api.example/items", status: 200, body: '{"items":[]}', headers: { "Content-Type" => "application/json" })
 stub_http_error(:post, "https://api.example/items", "connection refused")          # raises Edgeway::HTTP::Error
 stub_http_error(:post, "https://api.example/items", "timed out", timeout: true)    # raises Edgeway::HTTP::Timeout
-http_requests   # the requests sent, in order: Hashes with "method", "url", "headers", "body" and "timeout_ms"
+http_requests   # the requests sent, in order: Hashes with "method", "url", "headers", "body", "timeout_ms" and "max_bytes"
 ```
 
 - A request is matched on its method and exact URL; one without a stub raises `Edgeway::HTTP::UnstubbedRequest`.
