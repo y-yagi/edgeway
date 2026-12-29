@@ -2,16 +2,20 @@
 
 ## Unreleased
 
+## v0.5.0
+
 ### Added
 
 - `max_bytes:` for `Edgeway::HTTP` requests: the largest response body accepted, 1 MB by default as before and at most 8 MB. `stub_http` applies it too, so a stubbed body over the limit raises `Edgeway::HTTP::Error`.
 - `name:`, `cloudflare:` and `environments:` in `config/edgeway.yml`, `database_name:` and `database_id:` in `config/database.yml`, and `id:` in `config/cache.yml` (`store: kv`):
   what `wrangler.toml` held. `cloudflare:` is passed to it as it is (`vars`, `ratelimits`, `routes`, `assets` options, ...; `vars` values that are not strings, such as numbers, are written as strings, and `assets.directory` is an error: it is always `./public`), and `environments.<env>.cloudflare` is merged over it for that environment.
+- `edgeway generate platform_config [--env ENV]` writes only `wrangler.toml`, without a build, and `edgeway databases [--env ENV] [--migrated]` prints the bindings of the databases that keep data.
 
 ### Changed
 
 - `edgeway` no longer requires `time`, which with the current Spinel put the whole date library into every app's wasm (5.5 MB of 9.5 MB in a small app). An app that uses `Time.parse`, `Time.iso8601`, `Time#httpdate`, ... must `require "time"` itself, and one that uses `Date` or `DateTime` must `require "date"`: without it the build succeeds and the use raises `NameError` at run time.
 - `wrangler.toml` is generated, and git-ignored, instead of written by hand. `edgeway build --env ENV` writes it from `config/`.
+- The pinned Spinel is `166fa4861`; put it in the `mise.toml` of an existing app too. It needs mise-spinel 0.2.1 or later: run `mise plugin update spinel` before `mise install`, or Spinel is installed without its wasm32-wasi runtime and `edgeway build` fails.
 
 ## v0.4.0
 
