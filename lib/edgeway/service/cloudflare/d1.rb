@@ -3,7 +3,6 @@
 # Spinel's, so CRuby can't read it (tests use edgeway/db/memory).
 require "json"
 require_relative "../../db/adapter"
-require_relative "../import_result"
 
 module Edgeway
   module Cloudflare
@@ -34,6 +33,7 @@ module Edgeway
     # WebAssembly.Suspending: the D1 Promise is awaited with the wasm stack
     # suspended (JSPI), so they read like blocking calls here.
     module D1Imports
+      ffi_source "#include \"" + __dir__ + "/../import_result.h\"\n"
       ffi_source <<~C
         #define D1_IMPORT(name) __attribute__((import_module("edgeway_d1"), import_name(name)))
 

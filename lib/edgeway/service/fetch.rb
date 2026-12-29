@@ -1,8 +1,8 @@
 require_relative "../http/client"
-require_relative "import_result"
 
 module Edgeway
   module FetchImports
+    ffi_source "#include \"" + __dir__ + "/import_result.h\"\n"
     ffi_source <<~C
       #define FETCH_IMPORT(name) __attribute__((import_module("edgeway_fetch"), import_name(name)))
 

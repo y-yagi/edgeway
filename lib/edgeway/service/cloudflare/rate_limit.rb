@@ -1,10 +1,10 @@
 require "json"
-require_relative "../import_result"
 require_relative "rate_limiter"
 
 module Edgeway
   module Cloudflare
     module RateLimitImports
+      ffi_source "#include \"" + __dir__ + "/../import_result.h\"\n"
       ffi_source <<~C
         #define RATE_LIMIT_IMPORT(name) __attribute__((import_module("edgeway_ratelimit"), import_name(name)))
 

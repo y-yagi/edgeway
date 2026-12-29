@@ -3,10 +3,10 @@
 # (ffi_source is Spinel's; tests use edgeway/http/auth/stub).
 require "json"
 require_relative "../http/auth/jwt"
-require_relative "import_result"
 
 module Edgeway
   module JWTImports
+    ffi_source "#include \"" + __dir__ + "/import_result.h\"\n"
     ffi_source <<~C
       #define JWT_IMPORT(name) __attribute__((import_module("edgeway_jwt"), import_name(name)))
 
