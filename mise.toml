@@ -12,8 +12,9 @@ spinel = "https://github.com/y-yagi/mise-spinel"
 [tools]
 # For `edgeway build` (--target=wasm32-wasi). Its bin/ (clang, ar, ...) must
 # not shadow the system's compilers, so bin_path points at a directory that
-# doesn't exist and only WASI_SDK below says where it is.
-"github:WebAssembly/wasi-sdk" = { version = "wasi-sdk-34", bin_path = "no-bin" }
+# doesn't exist and only WASI_SDK below says where it is. strip_components:
+# with a bin_path, mise keeps the archive's top directory unless told not to.
+"github:WebAssembly/wasi-sdk" = { version = "wasi-sdk-34", bin_path = "no-bin", strip_components = 1 }
 
 # A commit of matz/spinel (mise-spinel builds any git ref from source):
 # Edgeway needs fixes newer than the 2026.09.12 release. A commit rather than

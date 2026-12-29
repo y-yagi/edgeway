@@ -17,6 +17,10 @@
 - `wrangler.toml` is generated, and git-ignored, instead of written by hand. `edgeway build --env ENV` writes it from `config/`.
 - The pinned Spinel is `166fa4861`; put it in the `mise.toml` of an existing app too. It needs mise-spinel 0.2.1 or later: run `mise plugin update spinel` before `mise install`, or Spinel is installed without its wasm32-wasi runtime and `edgeway build` fails.
 
+### Fixed
+
+- The `mise.toml` of a new app pointed `WASI_SDK` one directory above the WASI SDK on a fresh install, so `edgeway build` failed. In an existing app, add `strip_components = 1` to the `wasi-sdk` line, then run `mise install --force github:WebAssembly/wasi-sdk` and `mise install --force spinel`.
+
 ## v0.4.0
 
 ### Added
