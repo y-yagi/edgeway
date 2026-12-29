@@ -244,7 +244,7 @@ p Group.find_by(name: "c").rank
 
 t0 = Time.utc(2026, 10, 28, 5, 0, 0)
 [0, 1800, 3600, 7200].each_with_index do |d, i|
-  Edgeway::Model.freeze_time((t0 + d).utc.iso8601(3))
+  Edgeway::Model.freeze_time(Edgeway::TimeFormat.iso8601(t0 + d))
   Event.create!(name: "e#{i}")
 end
 Edgeway::Model.freeze_time(nil)
